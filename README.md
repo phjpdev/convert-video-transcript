@@ -77,7 +77,7 @@ For faster CPU runs, try `--model medium` or `--model distil-large-v3` (lower ac
   pip uninstall hf-xet -y
   python transcribe.py 1.mp4 --skip-extract
   ```
-  (`--skip-extract` reuses `work/1.wav` if audio was already extracted.)
+  (`--skip-extract` only reuses `work/1.wav` if it was extracted from the same video. If you replaced the video file, run without `--skip-extract` or delete `work/`.)
 - **FFmpeg not found** — install FFmpeg and ensure `ffmpeg -version` works in the same terminal.
 - **No video found** — place exactly one video in the project root, or pass the file path.
 - **CUDA errors** — use `--device cpu` or install NVIDIA drivers + CUDA toolkit compatible with your PyTorch/CTranslate2 build.

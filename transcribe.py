@@ -10,11 +10,78 @@ os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from audio_extract import FFmpegExtractError, FFmpegNotFoundError, check_ffmpeg, extract_audio
 from constants import VIDEO_EXTENSIONS
+
+
+def _source_meta_path(wav_path: Path) -> Path:
+    return wav_path.with_suffix(wav_path.suffix + ".source.json")
+
+
+def write_source_meta(video_path: Path, wav_path: Path) -> None:
+    """Record which video file produced this WAV (for --skip-extract validation)."""
+    st = video_path.stat()
+    meta = {
+        "video": str(video_path.resolve()),
+        "video_size": st.st_size,
+        "video_mtime": st.st_mtime,
+    }
+    _source_meta_path(wav_path).write_text(
+        json.dumps(meta, indent=2), encoding="utf-8"
+    )
+
+
+def cached_audio_matches_video(video_path: Path, wav_path: Path) -> bool:
+    """True if work/*.wav was extracted from this exact video file."""
+    if not wav_path.is_file():
+        return False
+
+    meta_path = _source_meta_path(wav_path)
+    st = video_path.stat()
+    if meta_path.is_file():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        return (
+            meta.get("video") == str(video_path.resolve())
+            and meta.get("video_size") == st.st_size
+            and meta.get("video_mtime") == st.st_mtime
+        )
+
+    # Legacy WAV (no sidecar): assume stale if video changed after extract
+    return video_path.stat().st_mtime <= wav_path.stat().st_mtime
+
+
+def prepare_audio(
+    video_path: Path,
+    wav_path: Path,
+    *,
+    skip_extract: bool,
+) -> None:
+    """Extract audio or reuse cached WAV when it matches the current video."""
+    wav_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if skip_extract and cached_audio_matches_video(video_path, wav_path):
+        print(f"Using cached audio: {wav_path}")
+        return
+
+    if skip_extract and wav_path.is_file():
+        print(
+            "Cached audio does not match this video (file was replaced or updated).",
+            file=sys.stderr,
+        )
+        print(
+            f"Re-extracting from {video_path.name} ... "
+            "(omit --skip-extract to always refresh audio)",
+            file=sys.stderr,
+        )
+
+    print("Extracting audio...")
+    extract_audio(video_path, wav_path)
+    write_source_meta(video_path, wav_path)
+    print(f"Audio extracted: {wav_path}")
 
 
 def project_root() -> Path:
@@ -100,7 +167,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--skip-extract",
         action="store_true",
-        help="Use existing work/<name>.wav instead of re-extracting from video",
+        help="Reuse work/<name>.wav only if it was extracted from this video",
     )
     return parser.parse_args(argv)
 
@@ -125,18 +192,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Size: {video_path.stat().st_size / (1024 * 1024):.1f} MB")
 
     try:
-        if args.skip_extract:
-            if not wav_path.is_file():
-                print(
-                    f"Error: --skip-extract set but audio not found: {wav_path}",
-                    file=sys.stderr,
-                )
-                return 1
-            print(f"Using existing audio: {wav_path}")
-        else:
-            print("Extracting audio...")
-            extract_audio(video_path, wav_path)
-            print(f"Audio extracted: {wav_path}")
+        if args.skip_extract and not wav_path.is_file():
+            print(
+                f"Error: --skip-extract set but audio not found: {wav_path}",
+                file=sys.stderr,
+            )
+            return 1
+
+        prepare_audio(video_path, wav_path, skip_extract=args.skip_extract)
 
         from transcriber import load_model, transcribe_audio, warn_if_slow_config
 
@@ -170,6 +233,9 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         if not args.keep_audio and wav_path.is_file():
             wav_path.unlink()
+            meta = _source_meta_path(wav_path)
+            if meta.is_file():
+                meta.unlink()
             print(f"Removed temporary audio: {wav_path}")
 
     return 0

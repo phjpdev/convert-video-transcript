@@ -67,6 +67,23 @@ def test_resolve_path():
     print("resolve_path: ok")
 
 
+def test_cached_audio_validation():
+    from transcribe import cached_audio_matches_video, write_source_meta
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        video = root / "clip.mp4"
+        wav = root / "work" / "clip.wav"
+        wav.parent.mkdir(parents=True)
+        video.write_bytes(b"video-v1")
+        wav.write_bytes(b"audio")
+        write_source_meta(video, wav)
+        assert cached_audio_matches_video(video, wav)
+        video.write_bytes(b"video-v2-replaced")
+        assert not cached_audio_matches_video(video, wav)
+    print("cached_audio_validation: ok")
+
+
 def test_audio_extract():
     from audio_extract import check_ffmpeg, extract_audio
 
@@ -88,6 +105,7 @@ def main():
     test_srt_format()
     test_find_video()
     test_resolve_path()
+    test_cached_audio_validation()
     test_audio_extract()
     print("\nAll lightweight checks passed.")
     print(f"Supported extensions: {', '.join(sorted(VIDEO_EXTENSIONS))}")
