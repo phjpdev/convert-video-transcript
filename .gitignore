@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Large media and generated artifacts
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.avi
+*.m4v
+*.flac
+work/
+output/
+
+# Model cache (optional; Hugging Face default location varies by OS)
+.cache/
