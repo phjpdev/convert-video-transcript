@@ -82,5 +82,5 @@ For faster CPU runs, try `--model medium` or `--model distil-large-v3` (lower ac
 - **No video found** — place exactly one video in the project root, or pass the file path.
 - **CUDA errors** — use `--device cpu` or install NVIDIA drivers + CUDA toolkit compatible with your PyTorch/CTranslate2 build.
 
-
-python .\transcribe.py 1.mp4 --skip-extract --model medium --keep-audio
+Remove-Item work\1.wav, work\1.wav.source.json -ErrorAction SilentlyContinue
+python .\transcribe.py 1.mp4 --model medium --keep-audio
